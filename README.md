@@ -1,5 +1,7 @@
 # MidPaste
 
+[![Vibe coded](https://img.shields.io/badge/vibe-coded-%23ff69b4?style=flat-square)](https://en.wikipedia.org/wiki/Vibe_coding)
+
 在 Mac 上选中一段文字，再按鼠标中键或四指轻点触控板，即可把文字插入当前输入框。
 
 ## 怎么用
