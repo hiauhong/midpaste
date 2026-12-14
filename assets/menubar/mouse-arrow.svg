@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">
+  <!--
+    变体 D：鼠标 + 加粗下箭头（B 的迭代）
+    上一轮 B 在 18px 下箭头糊掉了。这一版：去掉滚轮线（少一个元素）、
+    鼠标加宽、箭头加粗到 1.8 并占满鼠标内部。
+  -->
+  <g fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.9 7.7C3.9 4.2 6 2.2 9 2.2s5.1 2 5.1 5.5v5.2c0 2.3-1.6 3.5-5.1 3.5s-5.1-1.2-5.1-3.5Z"
+          stroke-width="1.4"/>
+    <path d="M9 7.4v5.2M6.9 10.5 9 12.6l2.1-2.1" stroke-width="1.8"/>
+  </g>
+</svg>

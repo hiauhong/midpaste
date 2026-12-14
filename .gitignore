@@ -1,0 +1,12 @@
+.build/
+.swiftpm/
+.DS_Store
+*.xcuserstate
+build/
+
+# 签名材料永远不进仓（自签证书的私钥在钥匙串里，不在仓里）
+*.pem
+*.p12
+*.pfx
+*.cer
+*.key
