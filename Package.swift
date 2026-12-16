@@ -14,6 +14,10 @@ import PackageDescription
 let package = Package(
     name: "MidPaste",
     platforms: [.macOS(.v14)],
+    dependencies: [
+        // 自动更新用 Sparkle；锁精确版本，避免构建时被 2.x 新版本悄悄改行为。
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1")
+    ],
     targets: [
         .target(
             name: "MidPasteCore",
@@ -28,7 +32,10 @@ let package = Package(
         ),
         .executableTarget(
             name: "midpaste",
-            dependencies: ["MidPasteCore", "MidPasteAX"],
+            dependencies: [
+                "MidPasteCore", "MidPasteAX",
+                .product(name: "Sparkle", package: "Sparkle"),
+            ],
             path: "Sources/MidPaste",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),

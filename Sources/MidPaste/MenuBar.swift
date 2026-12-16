@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import MidPasteAX
 import MidPasteCore
+import Sparkle
 
 /// 保持主图标为模板图；警告单独绘制并让点击穿透到菜单按钮。
 private final class StatusWarningOverlay: NSView {
@@ -44,6 +45,13 @@ final class MenuBar: NSObject, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private var warningOverlay: StatusWarningOverlay?
     private let engine: Engine
+    /// 自动更新。必须强引用：控制器释放了，定时检查也就停了。
+    /// 检查开关与频率由 Info.plist 的 SUEnableAutomaticChecks 控制（默认每天一次）。
+    private let updaterController = SPUStandardUpdaterController(
+        startingUpdater: true,
+        updaterDelegate: nil,
+        userDriverDelegate: nil
+    )
     /// 当前是否挂着 ⚠️。只在权限状态真的翻转时才动按钮，免得每 2 秒重新排版一次。
     private var showsWarning = false
 
@@ -142,6 +150,8 @@ final class MenuBar: NSObject, NSMenuDelegate {
             menu.addItem(open)
 
             menu.addItem(.separator())
+            addCheckForUpdatesItem(to: menu)
+            menu.addItem(.separator())
             let quitItem = NSMenuItem(title: "退出", action: #selector(quit), keyEquivalent: "q")
             quitItem.target = self
             menu.addItem(quitItem)
@@ -192,10 +202,28 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(login)
 
         menu.addItem(.separator())
+        addCheckForUpdatesItem(to: menu)
+        menu.addItem(.separator())
 
         let quit = NSMenuItem(title: "退出", action: #selector(quit), keyEquivalent: "q")
         quit.target = self
         menu.addItem(quit)
+    }
+
+    /// 和 chord 同一个入口名：自动检查由 Sparkle 按 Info.plist 在后台做，
+    /// 这里给用户一个「现在就看」的入口。没辅助功能权限时也保留 —— 检查更新不需要它。
+    private func addCheckForUpdatesItem(to menu: NSMenu) {
+        let item = NSMenuItem(
+            title: "检查更新…",
+            action: #selector(checkForUpdates), keyEquivalent: ""
+        )
+        item.target = self
+        menu.addItem(item)
+    }
+
+    @objc private func checkForUpdates() {
+        Log.shared.log("菜单栏：手动检查更新")
+        updaterController.updater.checkForUpdates()
     }
 
     @objc private func clearBuffer() {

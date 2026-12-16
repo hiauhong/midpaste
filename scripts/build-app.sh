@@ -17,11 +17,18 @@
 #   1. 替换正在运行的 bundle 会让 TCC **静默撤销**授权（磁盘上的签名不再匹配进程），
 #      安装前先退出正在运行的实例。
 #   2. 长期使用需要固定的签名证书，临时签名在重新构建后可能需要再次授权。
+#
+# 版本（Sparkle 按 CFBundleVersion 比较新旧）：
+#   MIDPASTE_VERSION=0.1.1 scripts/build-app.sh   # release.sh 会传
+#   不传则沿用 Resources/Info.plist 里的版本；CFBundleVersion 默认与版本号相同。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 APP=build/MidPaste.app
 BIN=midpaste
+VERSION="${MIDPASTE_VERSION:-$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)}"
+BUILD_NUMBER="${MIDPASTE_BUILD_NUMBER:-$VERSION}"
+SPARKLE_FRAMEWORK=".build/release/Sparkle.framework"
 
 echo "▸ 构建 release…"
 swift build -c release --product "$BIN"
@@ -34,10 +41,45 @@ fi
 
 echo "▸ 组装 $APP …"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp ".build/release/$BIN" "$APP/Contents/MacOS/$BIN"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$APP/Contents/Info.plist"
 cp assets/appicon/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+cp assets/Sparkle-LICENSE.txt "$APP/Contents/Resources/Sparkle-LICENSE.txt"
+
+# SwiftPM 的 binaryTarget 不会把 Sparkle.framework 拷进 .app，这里手动嵌。
+# ditto 保留 framework 里的符号链接，否则签名会坏。
+[ -d "$SPARKLE_FRAMEWORK" ] || {
+  echo "找不到 Sparkle.framework：$SPARKLE_FRAMEWORK" >&2
+  echo "先跑一次 swift package resolve。" >&2
+  exit 1
+}
+ditto "$SPARKLE_FRAMEWORK" "$APP/Contents/Frameworks/Sparkle.framework"
+
+# 二进制里是 @rpath/Sparkle.framework/...。裸二进制靠 SwiftPM 自动加的
+# @loader_path 找产物目录旁的 framework；app bundle 还要指向 Contents/Frameworks。
+install_name_tool -add_rpath @executable_path/../Frameworks \
+  "$APP/Contents/MacOS/$BIN" 2>/dev/null || true
+
+# SwiftPM 会把 Xcode 工具链的 Swift 运行时目录写进 rpath；正式分发里那条不存在，
+# 去掉它，保留系统 /usr/lib/swift。
+XB_RPATHS="$(otool -l "$APP/Contents/MacOS/$BIN" \
+  | awk '/LC_RPATH/{flag=1; next} flag && /path /{print $2; flag=0}' \
+  | grep -E '/Xcode.app/|/CommandLineTools/' || true)"
+for rp in $XB_RPATHS; do
+  install_name_tool -delete_rpath "$rp" "$APP/Contents/MacOS/$BIN" 2>/dev/null || true
+done
+
+# 开发时可把更新源指向本地（测试更新流程用）；正式包一定不要带这两个环境变量。
+if [ -n "${MIDPASTE_FEED_URL:-}" ]; then
+  /usr/libexec/PlistBuddy -c "Set :SUFeedURL $MIDPASTE_FEED_URL" "$APP/Contents/Info.plist"
+  if [ "${MIDPASTE_ALLOW_HTTP_FEED:-0}" = 1 ]; then
+    /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$APP/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$APP/Contents/Info.plist"
+  fi
+fi
 
 # 图标资产必须一起打包，而且必须**平铺**进 Contents/Resources。
 #
@@ -66,11 +108,22 @@ if [ -n "$SIGN_IDENTITY" ] && [ "$SIGN_IDENTITY" != "-" ] \
   SIGN_IDENTITY="-"
 fi
 
-if [ "$SIGN_IDENTITY" = "-" ]; then
-  codesign --force --sign - --timestamp=none "$APP"
-else
-  codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$APP"
-fi
+# Sparkle 的辅助进程/框架由外到内逐层先签，最后签 app 本身。
+# 不给它们带 app 的 entitlements；Autoupdate 自带的 application-identifier
+# 在非 Apple 证书下没有意义，重签时让它被清掉。
+sign_nested() {
+  [ -e "$1" ] || return 0
+  codesign --force --options runtime --timestamp=none \
+           --sign "$SIGN_IDENTITY" "$1" 2>&1 | sed 's/^/    /'
+}
+SPARKLE_B="$APP/Contents/Frameworks/Sparkle.framework/Versions/B"
+sign_nested "$SPARKLE_B/Autoupdate"
+sign_nested "$SPARKLE_B/Updater.app"
+sign_nested "$SPARKLE_B/XPCServices/Installer.xpc"
+sign_nested "$SPARKLE_B/XPCServices/Downloader.xpc"
+sign_nested "$APP/Contents/Frameworks/Sparkle.framework"
+
+codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$APP"
 
 echo "▸ 完成：$APP"
 echo "  身份 = $SIGN_IDENTITY"

@@ -28,5 +28,15 @@
 	<false/>
 	<key>NSSupportsSuddenTermination</key>
 	<false/>
+	<!-- Sparkle：更新源、校验更新包的 EdDSA 公钥、后台自动检查 -->
+	<key>SUFeedURL</key>
+	<string>https://github.com/hiauhong/midpaste/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>r5X2LU7FhPyR+TpQa77m3WNS5kzZY06JczBg1zR2hu8=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<!-- 不提供纯自动安装：菜单栏 app 没有自然的退出时机，更新一律让用户确认。 -->
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
 </dict>
 </plist>
